@@ -6,15 +6,22 @@ import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
 import Badge from '../components/ui/Badge';
+import Stars from '../components/Stars';
+import RideService from '../services/ride.service';
+import { isDriverRole } from '../utils/roles';
+import { getApiErrorMessage, getId } from '../utils/apiError';
 import { motion, AnimatePresence } from 'framer-motion';
 
 const Profile = () => {
-    const { data: user, isLoading: loading } = useUser();
+    const { data: user, isLoading: loading, isError, refetch } = useUser();
     const updateUserMutation = useUpdateUser();
 
     const [isEditing, setIsEditing] = useState(false);
     const [activeTab, setActiveTab] = useState('personal'); // personal, vehicle
     const [formData, setFormData] = useState({});
+    const [reviews, setReviews] = useState([]);
+    const [reviewsLoading, setReviewsLoading] = useState(false);
+    const [reviewsError, setReviewsError] = useState(null);
 
     useEffect(() => {
         if (user) {
@@ -35,12 +42,57 @@ const Profile = () => {
         });
     };
 
-    const isDriver = user?.roles && user.roles.some(r => r.name === 'ROLE_DRIVER' || r === 'ROLE_DRIVER');
+    const isDriver = isDriverRole(user?.roles);
+
+    const loadReviews = async () => {
+        const userId = getId(user);
+        if (!userId) return;
+        setReviewsLoading(true);
+        setReviewsError(null);
+        try {
+            const res = await RideService.getUserReviews(userId);
+            setReviews(Array.isArray(res.data?.reviews) ? res.data.reviews : []);
+        } catch (err) {
+            console.error('Failed to load reviews', err);
+            setReviewsError(getApiErrorMessage(err, 'Could not load reviews.'));
+        } finally {
+            setReviewsLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        if (user) loadReviews();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [user?.id, user?._id]);
+
+    const focusProfilePicInput = () => {
+        setIsEditing(true);
+        setActiveTab('personal');
+        setTimeout(() => {
+            const input = document.getElementById('profilePicUrlInput');
+            if (input) {
+                input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                input.focus();
+            }
+        }, 100);
+    };
 
     if (loading) {
         return (
             <div className="flex justify-center items-center min-h-[50vh]">
                 <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary-600"></div>
+            </div>
+        );
+    }
+
+    if (isError || !user) {
+        return (
+            <div className="flex justify-center items-center min-h-[50vh] p-4">
+                <Card className="text-center p-10 border-red-100 max-w-md">
+                    <h2 className="text-lg font-bold text-gray-900 mb-2">Couldn&apos;t load your profile</h2>
+                    <p className="text-gray-500 mb-6">Please try again.</p>
+                    <Button onClick={() => refetch()}>Retry</Button>
+                </Card>
             </div>
         );
     }
@@ -75,11 +127,14 @@ const Profile = () => {
                                     </span>
                                 )}
                             </div>
-                            {isEditing && (
-                                <button className="absolute bottom-2 right-2 p-2 bg-dark-800 text-white rounded-full shadow-lg hover:bg-black transition-colors">
-                                    <Camera className="w-4 h-4" />
-                                </button>
-                            )}
+                            <button
+                                type="button"
+                                onClick={focusProfilePicInput}
+                                title="Change profile picture"
+                                className="absolute bottom-2 right-2 p-2 bg-dark-800 text-white rounded-full shadow-lg hover:bg-black transition-colors"
+                            >
+                                <Camera className="w-4 h-4" />
+                            </button>
                         </div>
 
                         {/* Info */}
@@ -130,7 +185,10 @@ const Profile = () => {
                                     <span className="text-yellow-400 text-4xl">★</span>
                                     {user.averageRating ? user.averageRating.toFixed(1) : 'N/A'}
                                 </div>
-                                <div className="text-sm text-dark-400 mt-1">Based on recent rides</div>
+                                <div className="flex justify-center mt-1"><Stars value={user.averageRating} size={16} /></div>
+                                <div className="text-sm text-dark-400 mt-1">
+                                    {user.ratingCount ? `Based on ${user.ratingCount} review${user.ratingCount === 1 ? '' : 's'}` : 'No reviews yet'}
+                                </div>
                             </div>
                             <div className="p-6 text-center bg-gray-50/50">
                                 <div className="text-xs text-dark-400 font-bold uppercase tracking-wider mb-2">Account Status</div>
@@ -200,6 +258,22 @@ const Profile = () => {
                                                     readOnly={!isEditing}
                                                     icon={Phone}
                                                 />
+                                                <Input
+                                                    label="Student ID"
+                                                    name="studentId"
+                                                    value={isEditing ? (formData.studentId || '') : (user.studentId || 'Not provided')}
+                                                    onChange={handleChange}
+                                                    readOnly={!isEditing}
+                                                    icon={Shield}
+                                                />
+                                                <Input
+                                                    label="Department"
+                                                    name="department"
+                                                    value={isEditing ? (formData.department || '') : (user.department || 'Not provided')}
+                                                    onChange={handleChange}
+                                                    readOnly={!isEditing}
+                                                    icon={User}
+                                                />
                                                 <div className="md:col-span-2">
                                                     <Input
                                                         label="Email Address"
@@ -231,6 +305,7 @@ const Profile = () => {
                                                 {isEditing && (
                                                     <div className="md:col-span-2">
                                                         <Input
+                                                            id="profilePicUrlInput"
                                                             label="Profile Picture URL"
                                                             name="profilePicUrl"
                                                             value={formData.profilePicUrl || ''}
@@ -292,6 +367,53 @@ const Profile = () => {
                         </AnimatePresence>
                     </div>
                 </div>
+
+                {/* Reviews Received */}
+                <Card className="mt-8">
+                    <div className="flex items-center mb-6">
+                        <div className="p-3 rounded-full bg-yellow-100 text-yellow-600 mr-4">
+                            <Star className="w-6 h-6" />
+                        </div>
+                        <div>
+                            <h2 className="text-xl font-bold text-dark-900">Reviews</h2>
+                            <p className="text-sm text-dark-500">
+                                {user.ratingCount ? `${Number(user.averageRating || 0).toFixed(1)} average from ${user.ratingCount} review${user.ratingCount === 1 ? '' : 's'}` : 'Reviews you receive will appear here.'}
+                            </p>
+                        </div>
+                    </div>
+
+                    {reviewsLoading ? (
+                        <p className="text-sm text-dark-400">Loading reviews…</p>
+                    ) : reviewsError ? (
+                        <p className="text-sm text-dark-500">
+                            {reviewsError}{' '}
+                            <button type="button" onClick={loadReviews} className="text-primary-600 font-medium hover:underline">Retry</button>
+                        </p>
+                    ) : reviews.length === 0 ? (
+                        <p className="text-sm text-dark-500">No reviews yet. Complete a ride to start receiving reviews.</p>
+                    ) : (
+                        <div className="space-y-4">
+                            {reviews.map((review) => (
+                                <div key={getId(review)} className="p-4 rounded-xl bg-gray-50 border border-gray-100">
+                                    <div className="flex items-center justify-between gap-3 flex-wrap">
+                                        <div className="flex items-center gap-2">
+                                            <Stars value={review.rating} />
+                                            <span className="text-sm font-medium text-dark-900">
+                                                {review.reviewer?.fullName || review.reviewerName || 'SHU-Pool member'}
+                                            </span>
+                                        </div>
+                                        {review.createdAt && (
+                                            <span className="text-xs text-dark-400 flex items-center gap-1">
+                                                <Calendar className="w-3.5 h-3.5" /> {new Date(review.createdAt).toLocaleDateString()}
+                                            </span>
+                                        )}
+                                    </div>
+                                    {review.comment && <p className="text-sm text-dark-600 mt-2">{review.comment}</p>}
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </Card>
             </div>
         </div>
     );

@@ -4,23 +4,28 @@ import RideService from '../services/ride.service';
 import Card from '../components/ui/Card';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
-import { Calendar, User, MapPin, Plus } from 'lucide-react';
+import { Calendar, User, MapPin, Plus, Repeat } from 'lucide-react';
+import { getApiErrorMessage, getId } from '../utils/apiError';
 import { motion } from 'framer-motion';
 
 const MyRides = () => {
     const [rides, setRides] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
 
     useEffect(() => {
         loadRides();
     }, []);
 
     const loadRides = async () => {
+        setLoading(true);
+        setError(null);
         try {
             const res = await RideService.getMyOfferedRides();
-            setRides(res.data);
-        } catch (error) {
-            console.error("Failed to load rides", error);
+            setRides(Array.isArray(res.data) ? res.data : []);
+        } catch (err) {
+            console.error("Failed to load rides", err);
+            setError(getApiErrorMessage(err, 'Could not load your rides.'));
         } finally {
             setLoading(false);
         }
@@ -61,7 +66,13 @@ const MyRides = () => {
                 </Link>
             </div>
 
-            {rides.length === 0 ? (
+            {error ? (
+                <Card className="text-center p-10 border-red-100">
+                    <h3 className="text-lg font-bold text-gray-900 mb-2">Couldn&apos;t load your rides</h3>
+                    <p className="text-gray-500 mb-6">{error}</p>
+                    <Button onClick={loadRides}>Retry</Button>
+                </Card>
+            ) : rides.length === 0 ? (
                 <div className="text-center py-16 bg-white rounded-3xl border border-dashed border-gray-200 shadow-sm">
                     <div className="bg-gray-50 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
                         <MapPin className="text-gray-400 w-8 h-8" />
@@ -82,12 +93,17 @@ const MyRides = () => {
                     className="grid md:grid-cols-2 lg:grid-cols-3 gap-6"
                 >
                     {rides.map(ride => (
-                        <motion.div key={ride.id} variants={itemVariants}>
+                        <motion.div key={getId(ride)} variants={itemVariants}>
                             <Card className="h-full flex flex-col hover:shadow-lg transition-shadow border-l-4 border-l-primary-500">
                                 <div className="flex justify-between items-start mb-4">
-                                    <Badge variant={ride.status === 'COMPLETED' ? 'success' : ride.status === 'FULL' ? 'warning' : 'primary'}>
-                                        {ride.status || 'OPEN'}
-                                    </Badge>
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                        <Badge variant={ride.status === 'COMPLETED' ? 'success' : ride.status === 'FULL' ? 'warning' : ['CANCELLED', 'EXPIRED'].includes(ride.status) ? 'danger' : 'primary'}>
+                                            {ride.status || 'OPEN'}
+                                        </Badge>
+                                        {ride.isRecurring && (
+                                            <Badge variant="primary" className="gap-1"><Repeat className="w-3 h-3" /> Recurring</Badge>
+                                        )}
+                                    </div>
                                     <span className="font-bold text-xl text-primary-600">Rs. {ride.pricePerSeat}</span>
                                 </div>
 
@@ -111,7 +127,7 @@ const MyRides = () => {
                                     </span>
                                 </div>
 
-                                <Link to={`/ride-management/${ride.id}`} className="mt-auto">
+                                <Link to={`/ride-management/${getId(ride)}`} className="mt-auto">
                                     <Button variant="outline" className="w-full">Manage Ride</Button>
                                 </Link>
                             </Card>

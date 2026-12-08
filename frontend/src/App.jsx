@@ -5,11 +5,13 @@ import 'react-toastify/dist/ReactToastify.css';
 import Sidebar from './components/Sidebar';
 import ProtectedRoute from './components/ProtectedRoute';
 import ErrorBoundary from './components/ErrorBoundary';
+import AuthService from './services/auth.service';
 
 // Lazy load pages to isolate crashes
 const Login = React.lazy(() => import('./pages/Login'));
 const Register = React.lazy(() => import('./pages/Register'));
 const ForgotPassword = React.lazy(() => import('./pages/ForgotPassword'));
+const ResetPassword = React.lazy(() => import('./pages/ResetPassword'));
 const Dashboard = React.lazy(() => import('./pages/Dashboard'));
 const Profile = React.lazy(() => import('./pages/Profile'));
 const FindRide = React.lazy(() => import('./pages/FindRide'));
@@ -18,11 +20,20 @@ const RideManagement = React.lazy(() => import('./pages/RideManagement'));
 const MyRides = React.lazy(() => import('./pages/MyRides')); // New Page
 const MyBookings = React.lazy(() => import('./pages/MyBookings'));
 const BookingManagement = React.lazy(() => import('./pages/BookingManagement'));
+const Notifications = React.lazy(() => import('./pages/Notifications'));
+
+const AUTH_PAGES = ['/login', '/register', '/forgot-password', '/reset-password', '/'];
+
+// Catch-all / root redirect: dashboard when signed in, login otherwise.
+const HomeRedirect = () => {
+    const user = AuthService.getCurrentUser();
+    return <Navigate to={user ? '/dashboard' : '/login'} replace />;
+};
 
 // Layout Component to handle Sidebar presence
 const Layout = ({ children }) => {
     const location = useLocation();
-    const isAuthPage = ['/login', '/register', '/forgot-password', '/'].includes(location.pathname);
+    const isAuthPage = AUTH_PAGES.includes(location.pathname);
 
     return (
         <div className="min-h-screen bg-gray-50 flex">
@@ -54,6 +65,7 @@ function App() {
                                 <Route path="/login" element={<Login />} />
                                 <Route path="/register" element={<Register />} />
                                 <Route path="/forgot-password" element={<ForgotPassword />} />
+                                <Route path="/reset-password" element={<ResetPassword />} />
 
                                 {/* Protected Routes */}
                                 <Route element={<ProtectedRoute />}>
@@ -62,12 +74,14 @@ function App() {
                                     <Route path="/find-ride" element={<FindRide />} />
                                     <Route path="/offer-ride" element={<OfferRide />} />
                                     <Route path="/bookings" element={<MyBookings />} />
-                                    <Route path="/ride-management/:rideId" element={<ProtectedRoute><RideManagement /></ProtectedRoute>} />
-                                    <Route path="/my-rides" element={<ProtectedRoute><MyRides /></ProtectedRoute>} />
-                                    <Route path="/booking-management/:id" element={<ProtectedRoute><BookingManagement /></ProtectedRoute>} />
+                                    <Route path="/notifications" element={<Notifications />} />
+                                    <Route path="/ride-management/:rideId" element={<RideManagement />} />
+                                    <Route path="/my-rides" element={<MyRides />} />
+                                    <Route path="/booking-management/:id" element={<BookingManagement />} />
                                 </Route>
 
-                                <Route path="/" element={<Navigate to="/login" replace />} />
+                                <Route path="/" element={<HomeRedirect />} />
+                                <Route path="*" element={<HomeRedirect />} />
                             </Routes>
                         </Layout>
                     </Suspense>

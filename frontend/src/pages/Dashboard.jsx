@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { Calendar, Clock, MapPin, User, XCircle, ChevronRight, TrendingUp, Shield } from 'lucide-react';
+import { Calendar, Clock, MapPin, User, XCircle, ChevronRight, TrendingUp, Shield, Car, Wallet, Leaf, Star } from 'lucide-react';
 import { motion } from 'framer-motion';
 import AuthService from '../services/auth.service';
 import RideService from '../services/ride.service';
+import { isDriverRole } from '../utils/roles';
+import { getApiErrorMessage, getId } from '../utils/apiError';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
@@ -13,26 +15,39 @@ const Dashboard = () => {
     const user = AuthService.getCurrentUser();
     const [bookings, setBookings] = useState([]);
     const [offeredRides, setOfferedRides] = useState([]);
+    const [stats, setStats] = useState(null);
+    const [loadError, setLoadError] = useState(null);
     const [isLoading, setIsLoading] = useState(true);
+    const isDriver = isDriverRole(user?.roles);
 
     useEffect(() => {
         loadData();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     const loadData = async () => {
-        try {
-            const resBookings = await RideService.getMyBookings();
-            setBookings(resBookings.data);
+        setIsLoading(true);
+        setLoadError(null);
+        const requests = [RideService.getMyBookings(), RideService.getStats()];
+        if (isDriver) requests.push(RideService.getMyOfferedRides());
+        const [bookingsRes, statsRes, offeredRes] = await Promise.allSettled(requests);
 
-            if (user.roles?.includes('ROLE_DRIVER')) {
-                const resOffered = await RideService.getMyOfferedRides();
-                setOfferedRides(resOffered.data);
-            }
-        } catch (e) {
-            console.error(e);
-        } finally {
-            setIsLoading(false);
+        if (bookingsRes.status === 'fulfilled') {
+            setBookings(Array.isArray(bookingsRes.value.data) ? bookingsRes.value.data : []);
+        } else {
+            console.error(bookingsRes.reason);
+            setLoadError(getApiErrorMessage(bookingsRes.reason, 'Could not load your dashboard data.'));
         }
+        if (statsRes.status === 'fulfilled') {
+            setStats(statsRes.value.data);
+        } else {
+            console.error(statsRes.reason);
+            setStats(null);
+        }
+        if (offeredRes?.status === 'fulfilled') {
+            setOfferedRides(Array.isArray(offeredRes.value.data) ? offeredRes.value.data : []);
+        }
+        setIsLoading(false);
     };
 
     const handleCancelBooking = async (id) => {
@@ -73,7 +88,7 @@ const Dashboard = () => {
 
                 <div className="relative z-10">
                     <h1 className="text-3xl md:text-5xl font-bold mb-4">
-                        Hello, {user.fullName.split(' ')[0]}! 👋
+                        Hello, {user?.fullName?.split(' ')[0] || 'there'}! 👋
                     </h1>
                     <p className="text-primary-100 text-lg md:text-xl max-w-2xl mb-8">
                         Ready for your next journey? Find a ride or offer one to your peers today.
@@ -85,7 +100,7 @@ const Dashboard = () => {
                                 Find a Ride
                             </Button>
                         </Link>
-                        {user.roles?.includes('ROLE_DRIVER') && (
+                        {isDriver && (
                             <Link to="/offer-ride">
                                 <Button variant="outline" size="lg" className="border-primary-400 text-white hover:bg-primary-500/20">
                                     Offer a Ride
@@ -97,27 +112,68 @@ const Dashboard = () => {
             </motion.div>
 
             {/* Quick Stats */}
-            <motion.div variants={itemVariants} className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <motion.div variants={itemVariants} className="grid grid-cols-2 lg:grid-cols-5 gap-4">
                 <Card className="flex items-center gap-4">
                     <div className="p-3 rounded-xl bg-blue-100 text-blue-600">
                         <TrendingUp className="w-6 h-6" />
                     </div>
                     <div>
-                        <div className="text-2xl font-bold text-dark-900">{bookings.length}</div>
-                        <div className="text-xs text-dark-500 font-medium uppercase tracking-wider">Total Bookings</div>
+                        <div className="text-2xl font-bold text-dark-900">{stats?.ridesTaken ?? '—'}</div>
+                        <div className="text-xs text-dark-500 font-medium uppercase tracking-wider">Rides Taken</div>
+                    </div>
+                </Card>
+                <Card className="flex items-center gap-4">
+                    <div className="p-3 rounded-xl bg-purple-100 text-purple-600">
+                        <Car className="w-6 h-6" />
+                    </div>
+                    <div>
+                        <div className="text-2xl font-bold text-dark-900">{stats?.ridesOffered ?? '—'}</div>
+                        <div className="text-xs text-dark-500 font-medium uppercase tracking-wider">Rides Offered</div>
                     </div>
                 </Card>
                 <Card className="flex items-center gap-4">
                     <div className="p-3 rounded-xl bg-green-100 text-green-600">
-                        <Shield className="w-6 h-6" />
+                        <Wallet className="w-6 h-6" />
                     </div>
                     <div>
-                        <div className="text-2xl font-bold text-dark-900">Verified</div>
-                        <div className="text-xs text-dark-500 font-medium uppercase tracking-wider">Account Status</div>
+                        <div className="text-2xl font-bold text-dark-900">Rs. {stats?.moneySaved ?? '—'}</div>
+                        <div className="text-xs text-dark-500 font-medium uppercase tracking-wider">Money Saved</div>
                     </div>
                 </Card>
-                {/* Add more placeholder stats specifically relevant to roles if data allows */}
+                <Card className="flex items-center gap-4">
+                    <div className="p-3 rounded-xl bg-emerald-100 text-emerald-600">
+                        <Leaf className="w-6 h-6" />
+                    </div>
+                    <div>
+                        <div className="text-2xl font-bold text-dark-900">{stats?.co2SavedKg ?? '—'} kg</div>
+                        <div className="text-xs text-dark-500 font-medium uppercase tracking-wider">CO2 Saved</div>
+                    </div>
+                </Card>
+                <Card className="flex items-center gap-4">
+                    <div className="p-3 rounded-xl bg-yellow-100 text-yellow-600">
+                        <Star className="w-6 h-6" />
+                    </div>
+                    <div>
+                        <div className="text-2xl font-bold text-dark-900">
+                            {stats?.ratingCount ? Number(stats.averageRating || 0).toFixed(1) : 'N/A'}
+                        </div>
+                        <div className="text-xs text-dark-500 font-medium uppercase tracking-wider">
+                            Rating{stats?.ratingCount ? ` (${stats.ratingCount})` : ''}
+                        </div>
+                    </div>
+                </Card>
             </motion.div>
+            {stats?.methodology && (
+                <p className="text-xs text-dark-400 -mt-4">{stats.methodology}</p>
+            )}
+
+            {loadError && !isLoading && (
+                <Card className="text-center p-10 border-red-100">
+                    <h2 className="text-lg font-bold text-gray-900 mb-2">Couldn&apos;t load your data</h2>
+                    <p className="text-gray-500 mb-6">{loadError}</p>
+                    <Button onClick={loadData}>Retry</Button>
+                </Card>
+            )}
 
             {/* Active Bookings */}
             <motion.div variants={itemVariants}>
@@ -146,7 +202,7 @@ const Dashboard = () => {
                 ) : (
                     <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
                         {bookings.map(booking => (
-                            <Card key={booking.id} hover className="group border-dark-100">
+                            <Card key={getId(booking)} hover className="group border-dark-100">
                                 <div className="flex justify-between items-start mb-4">
                                     <Badge variant={booking.status === 'CANCELLED' ? 'danger' : 'success'}>
                                         {booking.status || 'CONFIRMED'}
@@ -180,13 +236,13 @@ const Dashboard = () => {
 
                                     {booking.status !== 'CANCELLED' && (
                                         <div className="flex gap-2 mt-2">
-                                            <Link to={`/booking-management/${booking.id}`} className="flex-1">
+                                            <Link to={`/booking-management/${getId(booking)}`} className="flex-1">
                                                 <Button size="sm" variant="outline" className="w-full">View Ticket</Button>
                                             </Link>
                                         </div>
                                     )}
                                     {booking.status === 'CANCELLED' && (
-                                        <Link to={`/booking-management/${booking.id}`} className="block mt-2">
+                                        <Link to={`/booking-management/${getId(booking)}`} className="block mt-2">
                                             <Button size="sm" variant="ghost" className="w-full">View Details</Button>
                                         </Link>
                                     )}
@@ -198,7 +254,7 @@ const Dashboard = () => {
             </motion.div>
 
             {/* Driver Section */}
-            {user.roles?.includes('ROLE_DRIVER') && (
+            {isDriver && (
                 <motion.div variants={itemVariants} className="pt-8 border-t border-dark-100">
                     <div className="flex items-center justify-between mb-6">
                         <h2 className="text-2xl font-bold text-dark-900">My Offered Rides</h2>
@@ -214,7 +270,7 @@ const Dashboard = () => {
                     ) : (
                         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
                             {offeredRides.map(ride => (
-                                <Card key={ride.id} className="border-l-4 border-l-primary-500">
+                                <Card key={getId(ride)} className="border-l-4 border-l-primary-500">
                                     <div className="flex justify-between items-start mb-2">
                                         <Badge variant={ride.status === 'COMPLETED' ? 'success' : 'primary'}>{ride.status || 'OPEN'}</Badge>
                                         <span className="font-bold text-lg">Rs. {ride.pricePerSeat}</span>
@@ -228,7 +284,7 @@ const Dashboard = () => {
                                         <span className="flex items-center gap-1"><User size={14} /> {ride.seatsAvailable} seats left</span>
                                     </div>
 
-                                    <Link to={`/ride-management/${ride.id}`}>
+                                    <Link to={`/ride-management/${getId(ride)}`}>
                                         <Button size="sm" variant="outline" className="w-full">Manage Ride</Button>
                                     </Link>
                                 </Card>

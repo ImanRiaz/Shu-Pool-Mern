@@ -9,9 +9,13 @@ const instance = axios.create({
 
 instance.interceptors.request.use(
     (config) => {
-        const user = JSON.parse(localStorage.getItem('user'));
-        if (user && user.token) {
-            config.headers['Authorization'] = 'Bearer ' + user.token;
+        try {
+            const user = JSON.parse(localStorage.getItem('user'));
+            if (user && user.token) {
+                config.headers['Authorization'] = 'Bearer ' + user.token;
+            }
+        } catch (error) {
+            // Ignore malformed stored user; request goes out unauthenticated.
         }
         return config;
     },
@@ -20,25 +24,28 @@ instance.interceptors.request.use(
     }
 );
 
+// Endpoints where a 401 is an expected answer (bad credentials, expired
+// reset token, ...) and must not trigger the session-expired redirect.
+const AUTH_ENDPOINTS = ['/auth/signin', '/auth/signup', '/auth/forgot-password', '/auth/reset-password'];
+
+let redirectingToLogin = false;
+
 instance.interceptors.response.use(
     (res) => {
         return res;
     },
-    async (err) => {
-        const originalConfig = err.config;
+    (err) => {
+        const status = err.response?.status;
+        const url = err.config?.url || '';
+        const isAuthEndpoint = AUTH_ENDPOINTS.some((path) => url.includes(path));
 
-        if (originalConfig.url !== "/auth/signin" && err.response) {
-            // Access Token was expired
-            if (err.response.status === 401 && !originalConfig._retry) {
-                originalConfig._retry = true;
-
-                try {
-                    // Auto logout on 401
-                    localStorage.removeItem("user");
-                    window.location.reload();
-                } catch (_error) {
-                    return Promise.reject(_error);
-                }
+        if (status === 401 && !isAuthEndpoint && !redirectingToLogin) {
+            // Session expired or token invalid: clear the stored user and
+            // send the browser to /login exactly once (no reload loop).
+            redirectingToLogin = true;
+            localStorage.removeItem('user');
+            if (window.location.pathname !== '/login') {
+                window.location.assign('/login');
             }
         }
 

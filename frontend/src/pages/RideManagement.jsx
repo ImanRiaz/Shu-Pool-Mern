@@ -2,10 +2,12 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import RideService from '../services/ride.service';
 import { toast } from 'react-toastify';
-import { ArrowLeft, User, MapPin, Calendar, CheckCircle, XCircle, Clock } from 'lucide-react';
+import { ArrowLeft, User, MapPin, Calendar, CheckCircle, XCircle, Clock, Repeat } from 'lucide-react';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import Card from '../components/ui/Card';
+import ReviewForm from '../components/ReviewForm';
+import { getApiErrorMessage, getId } from '../utils/apiError';
 
 const RideManagement = () => {
     const { rideId } = useParams();
@@ -13,12 +15,15 @@ const RideManagement = () => {
     const [bookings, setBookings] = useState([]);
     const [ride, setRide] = useState(null); // Initially null, will try to fetch or derive
     const [isLoading, setIsLoading] = useState(true);
+    const [loadError, setLoadError] = useState(null);
 
     useEffect(() => {
         loadData();
     }, [rideId]);
 
     const loadData = async () => {
+        setIsLoading(true);
+        setLoadError(null);
         try {
             // Fetch bookings
             const resBookings = await RideService.getRideBookings(rideId);
@@ -29,8 +34,7 @@ const RideManagement = () => {
             setRide(resRide.data); // Backend returns the object directly now
         } catch (error) {
             console.error(error);
-            toast.error("Failed to load ride details.");
-            // navigate('/dashboard'); // Keep on page to see error
+            setLoadError(getApiErrorMessage(error, "Failed to load ride details."));
         } finally {
             setIsLoading(false);
         }
@@ -43,7 +47,7 @@ const RideManagement = () => {
             toast.success(`Ride marked as ${newStatus}`);
             loadData(); // Refresh to update UI
         } catch (error) {
-            toast.error("Failed to update status");
+            toast.error(getApiErrorMessage(error, "Failed to update status"));
         }
     };
 
@@ -57,13 +61,21 @@ const RideManagement = () => {
 
     if (!ride) {
         return (
-            <div className="text-center py-20">
-                <h2 className="text-2xl font-bold text-gray-700">Ride Not Found</h2>
-                <p className="text-gray-500 mb-6">The ride you are looking for does not exist or has been deleted.</p>
-                <Button onClick={() => navigate('/dashboard')}>Go to Dashboard</Button>
+            <div className="max-w-4xl mx-auto p-4">
+                <Card className="text-center p-10 border-red-100">
+                    <XCircle className="w-10 h-10 text-red-400 mx-auto mb-4" />
+                    <h2 className="text-2xl font-bold text-gray-700 mb-2">Ride Not Found</h2>
+                    <p className="text-gray-500 mb-6">{loadError || 'The ride you are looking for does not exist or has been deleted.'}</p>
+                    <div className="flex justify-center gap-3">
+                        <Button variant="outline" onClick={() => navigate('/my-rides')}>Back to My Rides</Button>
+                        <Button onClick={loadData}>Retry</Button>
+                    </div>
+                </Card>
             </div>
         );
     }
+
+    const isTerminal = ['COMPLETED', 'CANCELLED', 'EXPIRED'].includes(ride.status);
 
     return (
         <div className="max-w-4xl mx-auto p-4 space-y-6">
@@ -82,9 +94,14 @@ const RideManagement = () => {
             <Card className="bg-white border-l-4 border-l-primary-500">
                 <div className="flex justify-between items-start">
                     <div>
-                        <Badge variant={ride.status === 'COMPLETED' ? 'success' : ride.status === 'IN_PROGRESS' ? 'warning' : 'primary'}>
-                            {ride.status}
-                        </Badge>
+                        <div className="flex items-center gap-2 flex-wrap">
+                            <Badge variant={ride.status === 'COMPLETED' ? 'success' : ride.status === 'IN_PROGRESS' ? 'warning' : ['CANCELLED', 'EXPIRED'].includes(ride.status) ? 'danger' : 'primary'}>
+                                {ride.status}
+                            </Badge>
+                            {ride.isRecurring && (
+                                <Badge variant="primary" className="gap-1"><Repeat className="w-3 h-3" /> Recurring</Badge>
+                            )}
+                        </div>
                         <h2 className="text-xl font-bold mt-2 flex items-center gap-2">
                             {ride.origin} <span className="text-gray-400">→</span> {ride.destination}
                         </h2>
@@ -96,13 +113,13 @@ const RideManagement = () => {
                     </div>
 
                     <div className="flex flex-col gap-2">
-                        {ride.status === 'OPEN' && (
+                        {['OPEN', 'FULL'].includes(ride.status) && (
                             <Button size="sm" onClick={() => handleStatusChange('IN_PROGRESS')}>Start Ride</Button>
                         )}
                         {ride.status === 'IN_PROGRESS' && (
-                            <Button size="sm" variant="success" onClick={() => handleStatusChange('COMPLETED')}>Complete Ride</Button>
+                            <Button size="sm" onClick={() => handleStatusChange('COMPLETED')}>Complete Ride</Button>
                         )}
-                        {ride.status !== 'COMPLETED' && (
+                        {!isTerminal && (
                             <Button size="sm" variant="danger" onClick={() => handleStatusChange('CANCELLED')}>Cancel Ride</Button>
                         )}
                     </div>
@@ -122,7 +139,8 @@ const RideManagement = () => {
                 ) : (
                     <div className="space-y-4">
                         {bookings.map(booking => (
-                            <Card key={booking.id} className="flex justify-between items-center group">
+                            <Card key={getId(booking)} className="group">
+                              <div className="flex justify-between items-center">
                                 <div className="flex items-center gap-4">
                                     <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 font-bold">
                                         {booking.passenger?.fullName?.charAt(0) || 'U'}
@@ -137,6 +155,12 @@ const RideManagement = () => {
                                         {booking.status}
                                     </Badge>
                                 </div>
+                              </div>
+                                {ride.status === 'COMPLETED' && booking.status !== 'CANCELLED' && (
+                                    <div className="mt-4 w-full">
+                                        <ReviewForm bookingId={getId(booking)} />
+                                    </div>
+                                )}
                             </Card>
                         ))}
                     </div>

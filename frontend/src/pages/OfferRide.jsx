@@ -8,27 +8,39 @@ import { toast } from 'react-toastify';
 import { Navigation, MapPin, ArrowLeft } from 'lucide-react';
 import LocationPicker from '../components/LocationPicker';
 import { AnimatePresence, motion } from 'framer-motion';
+import { isDriverRole } from '../utils/roles';
+import { getApiErrorMessage } from '../utils/apiError';
+
+const toLocalInputValue = (date) => {
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
+
+const defaultDeparture = () => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1); // tomorrow, same time — always in the future
+    return toLocalInputValue(d);
+};
+
+const WEEKDAYS = [
+    { value: 0, label: 'Sun' },
+    { value: 1, label: 'Mon' },
+    { value: 2, label: 'Tue' },
+    { value: 3, label: 'Wed' },
+    { value: 4, label: 'Thu' },
+    { value: 5, label: 'Fri' },
+    { value: 6, label: 'Sat' },
+];
 
 const OfferRide = () => {
     const user = AuthService.getCurrentUser();
     const navigate = useNavigate();
-
-    // Access Control
-    if (!user || !user.roles || !(user.roles.includes('ROLE_DRIVER') || user.roles.includes('driver') || user.roles.includes('DRIVER'))) {
-        return (
-            <div className="flex items-center justify-center min-h-[50vh]">
-                <div className="p-8 text-center bg-red-50 border border-red-200 rounded-lg text-red-600">
-                    <h3 className="text-lg font-bold">Access Denied</h3>
-                    <p>Only Drivers can offer rides.</p>
-                </div>
-            </div>
-        );
-    }
+    const isDriver = isDriverRole(user?.roles);
 
     const [formData, setFormData] = useState({
         origin: '',
         destination: '',
-        departureTime: new Date().toISOString().slice(0, 16), // Default to now
+        departureTime: defaultDeparture(),
         seatsOffered: 3,
         pricePerSeat: 0,
         startLat: 0,
@@ -36,6 +48,10 @@ const OfferRide = () => {
         endLat: 0,
         endLng: 0
     });
+
+    const [recurring, setRecurring] = useState(false);
+    const [recurrenceDays, setRecurrenceDays] = useState([1, 2, 3, 4, 5]); // Mon-Fri
+    const [recurrenceWeeks, setRecurrenceWeeks] = useState(1);
 
     // UX State
     const [activeField, setActiveField] = useState(null); // 'origin' | 'destination' | null
@@ -61,12 +77,14 @@ const OfferRide = () => {
         mileage: 12,
         fuelPrice: 280,
         totalFuelCost: 0,
-        suggestedFare: 0
+        suggestedFare: 0,
+        minFare: 0,
+        maxFare: 10000
     });
 
     // Auto-detect location
     useEffect(() => {
-        handleCurrentLocation();
+        if (isDriver) handleCurrentLocation();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
@@ -201,31 +219,59 @@ const OfferRide = () => {
 
     const [isSubmitting, setIsSubmitting] = useState(false);
 
+    const toggleRecurrenceDay = (day) => {
+        setRecurrenceDays((prev) => prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day].sort((a, b) => a - b));
+    };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
 
-        if (formData.pricePerSeat <= 0) {
-            toast.error('Please set a valid fare.');
+        const fare = Number(formData.pricePerSeat);
+        if (Number.isNaN(fare) || fare < 0 || fare > 10000) {
+            toast.error('Please set a valid fare between Rs. 0 and Rs. 10,000.');
+            return;
+        }
+        if (!formData.departureTime || new Date(formData.departureTime) <= new Date()) {
+            toast.error('Departure time must be in the future.');
+            return;
+        }
+        if (recurring && recurrenceDays.length === 0) {
+            toast.error('Select at least one weekday for a recurring ride.');
             return;
         }
 
         setIsSubmitting(true);
         try {
-            // Ensure date format is clean
             const payload = {
                 ...formData,
-                departureTime: formData.departureTime // Should be ISO string already
+                pricePerSeat: fare,
+                seatsOffered: parseInt(formData.seatsOffered, 10),
+                departureTime: new Date(formData.departureTime).toISOString(),
+                recurring,
+                ...(recurring ? { recurrenceDays, recurrenceWeeks: parseInt(recurrenceWeeks, 10) } : {}),
             };
-            await RideService.offerRide(payload);
-            toast.success('Ride Offered Successfully!');
-            navigate('/dashboard');
+            const res = await RideService.offerRide(payload);
+            const created = Array.isArray(res.data?.rides) ? res.data.rides.length : 1;
+            toast.success(created > 1 ? `${created} rides created!` : 'Ride Offered Successfully!');
+            navigate('/my-rides');
         } catch (error) {
             console.error('Offer Ride Error:', error);
-            const errorMsg = error.response?.data?.message || error.response?.data || error.message || 'Unknown error';
-            toast.error('Failed to offer ride: ' + errorMsg);
+            toast.error('Failed to offer ride: ' + getApiErrorMessage(error));
             setIsSubmitting(false);
         }
     };
+
+    // Access Control — after all hooks to keep hook order stable.
+    if (!isDriver) {
+        return (
+            <div className="flex items-center justify-center min-h-[50vh]">
+                <div className="p-8 text-center bg-red-50 border border-red-200 rounded-lg text-red-600">
+                    <h3 className="text-lg font-bold">Access Denied</h3>
+                    <p>Only Drivers can offer rides.</p>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="min-h-screen bg-gray-50 pb-20">
@@ -420,11 +466,11 @@ const OfferRide = () => {
                                         <button
                                             type="button"
                                             onClick={() => {
-                                                const today = new Date().toISOString().split('T')[0];
+                                                const today = toLocalInputValue(new Date()).split('T')[0];
                                                 const currentTime = formData.departureTime ? formData.departureTime.split('T')[1] : '12:00';
                                                 setFormData({ ...formData, departureTime: `${today}T${currentTime}` });
                                             }}
-                                            className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all ${formData.departureTime?.startsWith(new Date().toISOString().split('T')[0])
+                                            className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all ${formData.departureTime?.startsWith(toLocalInputValue(new Date()).split('T')[0])
                                                 ? 'bg-white text-black shadow-sm'
                                                 : 'text-gray-500 hover:text-gray-700'
                                                 }`}
@@ -436,14 +482,14 @@ const OfferRide = () => {
                                             onClick={() => {
                                                 const tomorrow = new Date();
                                                 tomorrow.setDate(tomorrow.getDate() + 1);
-                                                const dateStr = tomorrow.toISOString().split('T')[0];
+                                                const dateStr = toLocalInputValue(tomorrow).split('T')[0];
                                                 const currentTime = formData.departureTime ? formData.departureTime.split('T')[1] : '12:00';
                                                 setFormData({ ...formData, departureTime: `${dateStr}T${currentTime}` });
                                             }}
                                             className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all ${(() => {
                                                 const tomorrow = new Date();
                                                 tomorrow.setDate(tomorrow.getDate() + 1);
-                                                return formData.departureTime?.startsWith(tomorrow.toISOString().split('T')[0]);
+                                                return formData.departureTime?.startsWith(toLocalInputValue(tomorrow).split('T')[0]);
                                             })()
                                                 ? 'bg-white text-black shadow-sm'
                                                 : 'text-gray-500 hover:text-gray-700'
@@ -453,6 +499,22 @@ const OfferRide = () => {
                                         </button>
                                     </div>
 
+                                    {/* Date Input */}
+                                    <div className="relative">
+                                        <input
+                                            type="date"
+                                            min={toLocalInputValue(new Date()).split('T')[0]}
+                                            value={formData.departureTime ? formData.departureTime.split('T')[0] : ''}
+                                            onChange={(e) => {
+                                                const date = e.target.value;
+                                                const time = formData.departureTime ? formData.departureTime.split('T')[1] : '12:00';
+                                                setFormData({ ...formData, departureTime: `${date}T${time}` });
+                                            }}
+                                            className="w-full bg-gray-50 border-0 rounded-xl px-4 py-3 text-gray-900 font-bold text-center focus:ring-2 focus:ring-black"
+                                            required
+                                        />
+                                    </div>
+
                                     {/* Time Input */}
                                     <div className="relative">
                                         <input
@@ -460,7 +522,7 @@ const OfferRide = () => {
                                             value={formData.departureTime ? formData.departureTime.split('T')[1].slice(0, 5) : ''}
                                             onChange={(e) => {
                                                 const time = e.target.value;
-                                                const date = formData.departureTime ? formData.departureTime.split('T')[0] : new Date().toISOString().split('T')[0];
+                                                const date = formData.departureTime ? formData.departureTime.split('T')[0] : toLocalInputValue(new Date()).split('T')[0];
                                                 setFormData({ ...formData, departureTime: `${date}T${time}` });
                                             }}
                                             className="w-full bg-gray-50 border-0 rounded-xl px-4 py-3 text-gray-900 font-bold text-center focus:ring-2 focus:ring-black"
@@ -470,7 +532,8 @@ const OfferRide = () => {
                                 </div>
                             </div>
                             <div>
-                                <label className="block text-sm font-medium text-gray-600 mb-2">Review Fare/Seat</label>
+                                <label className="block text-sm font-medium text-gray-600 mb-2">Fare / Seat</label>
+                                {Number(fareDetails.distance) > 0 ? (
                                 <div className="space-y-3">
                                     <div className="flex items-center gap-2">
                                         <button
@@ -514,10 +577,28 @@ const OfferRide = () => {
                                     </div>
                                     <div className="text-center">
                                         <p className="text-xs text-gray-500">
-                                            Range: <span className="font-medium text-gray-700">Rs. {fareDetails.minFare} - {fareDetails.maxFare}</span>
+                                            Suggested range: <span className="font-medium text-gray-700">Rs. {fareDetails.minFare} - {fareDetails.maxFare}</span>
                                         </p>
                                     </div>
                                 </div>
+                                ) : (
+                                <div className="space-y-3">
+                                    <div className="relative">
+                                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-bold text-sm">Rs.</span>
+                                        <input
+                                            name="pricePerSeat"
+                                            type="number"
+                                            min="0"
+                                            max="10000"
+                                            value={formData.pricePerSeat}
+                                            onChange={(e) => setFormData({ ...formData, pricePerSeat: e.target.value })}
+                                            placeholder="e.g. 200"
+                                            className="w-full text-center bg-gray-50 border-0 rounded-xl py-3 text-xl font-bold text-gray-900 focus:ring-2 focus:ring-black"
+                                        />
+                                    </div>
+                                    <p className="text-xs text-gray-500 text-center">No distance yet — enter fare manually (Rs. 0 – 10,000).</p>
+                                </div>
+                                )}
                             </div>
                         </div>
 
@@ -540,10 +621,63 @@ const OfferRide = () => {
                         </div>
                     </div>
 
+                    {/* Recurring Ride */}
+                    <div className="bg-white rounded-3xl shadow-sm border border-gray-100 p-6 space-y-4">
+                        <label className="flex items-center justify-between cursor-pointer">
+                            <span>
+                                <span className="block font-bold text-gray-800">Recurring ride</span>
+                                <span className="block text-sm text-gray-500">Repeat this ride on selected weekdays.</span>
+                            </span>
+                            <input
+                                type="checkbox"
+                                checked={recurring}
+                                onChange={(e) => setRecurring(e.target.checked)}
+                                className="w-5 h-5 accent-red-600"
+                            />
+                        </label>
+
+                        {recurring && (
+                            <div className="space-y-4">
+                                <div>
+                                    <p className="text-sm font-medium text-gray-600 mb-2">Repeat on</p>
+                                    <div className="flex flex-wrap gap-2">
+                                        {WEEKDAYS.map((day) => (
+                                            <label
+                                                key={day.value}
+                                                className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium cursor-pointer transition-colors ${recurrenceDays.includes(day.value) ? 'bg-gray-800 text-white' : 'bg-gray-50 text-gray-600 hover:bg-gray-100'}`}
+                                            >
+                                                <input
+                                                    type="checkbox"
+                                                    checked={recurrenceDays.includes(day.value)}
+                                                    onChange={() => toggleRecurrenceDay(day.value)}
+                                                    className="accent-red-600"
+                                                />
+                                                {day.label}
+                                            </label>
+                                        ))}
+                                    </div>
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-600 mb-2">For how many weeks?</label>
+                                    <select
+                                        value={recurrenceWeeks}
+                                        onChange={(e) => setRecurrenceWeeks(e.target.value)}
+                                        className="w-full bg-gray-50 border-0 rounded-xl px-4 py-3 text-gray-900 font-medium focus:ring-2 focus:ring-black"
+                                    >
+                                        <option value={1}>1 week</option>
+                                        <option value={2}>2 weeks</option>
+                                        <option value={3}>3 weeks</option>
+                                        <option value={4}>4 weeks</option>
+                                    </select>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
                     {/* Fixed Bottom Action or Standard Button */}
                     <button
                         type="submit"
-                        disabled={!formData.origin || !formData.destination}
+                        disabled={!formData.origin || !formData.destination || isSubmitting}
                         className="w-full bg-primary-600 text-white rounded-2xl py-4 text-xl font-bold hover:bg-primary-700 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-xl shadow-primary-200"
                     >
                         Offer Ride

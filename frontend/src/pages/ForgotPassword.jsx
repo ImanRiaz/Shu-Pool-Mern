@@ -2,26 +2,31 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { Mail, ArrowLeft, CheckCircle } from 'lucide-react';
-import axios from 'axios';
+import AuthService from '../services/auth.service';
 import Card from '../components/ui/Card';
 import Input from '../components/ui/Input';
 import Button from '../components/ui/Button';
+import { getApiErrorMessage } from '../utils/apiError';
 
 const ForgotPassword = () => {
     const [email, setEmail] = useState('');
     const [submitted, setSubmitted] = useState(false);
+    const [resetLink, setResetLink] = useState(null);
     const [loading, setLoading] = useState(false);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
         setLoading(true);
         try {
-            // Stub endpoint call
-            await axios.post('/api/auth/forgot-password', { email });
+            const res = await AuthService.forgotPassword(email);
+            // Demo deployments may return a resetLink directly.
+            if (res.data?.resetLink) {
+                setResetLink(res.data.resetLink);
+            }
             setSubmitted(true);
-            toast.success('Reset link sent to your email!');
+            toast.success('If an account exists for that email, a reset link has been sent.');
         } catch (error) {
-            toast.error('Failed to process request.');
+            toast.error(getApiErrorMessage(error, 'Failed to process request. Please try again.'));
         } finally {
             setLoading(false);
         }
@@ -35,7 +40,20 @@ const ForgotPassword = () => {
                         <CheckCircle className="w-8 h-8" />
                     </div>
                     <h2 className="text-2xl font-bold text-dark-900 mb-2">Check your Email</h2>
-                    <p className="text-dark-500 mb-8">We have sent a password reset link to <b className="text-dark-900">{email}</b>.</p>
+                    <p className="text-dark-500 mb-8">
+                        If an account exists for <b className="text-dark-900">{email}</b>, a password reset link has been sent to it.
+                    </p>
+                    {resetLink && (
+                        <div className="mb-8 p-4 rounded-xl bg-yellow-50 border border-yellow-200 text-left">
+                            <p className="text-sm font-medium text-yellow-800 mb-2">Demo reset link</p>
+                            <a
+                                href={resetLink}
+                                className="text-sm text-primary-600 font-medium hover:underline break-all"
+                            >
+                                {resetLink}
+                            </a>
+                        </div>
+                    )}
                     <Link to="/login">
                         <Button className="w-full" icon={ArrowLeft}>Back to Login</Button>
                     </Link>

@@ -17,6 +17,14 @@ const login = (email, password) => {
         });
 };
 
+const forgotPassword = (email) => {
+    return api.post('/auth/forgot-password', { email });
+};
+
+const resetPassword = (token, password) => {
+    return api.post('/auth/reset-password', { token, password });
+};
+
 const logout = () => {
     localStorage.removeItem('user');
     window.location.reload();
@@ -35,6 +43,8 @@ const getCurrentUser = () => {
 const AuthService = {
     register,
     login,
+    forgotPassword,
+    resetPassword,
     logout,
     getCurrentUser,
 };

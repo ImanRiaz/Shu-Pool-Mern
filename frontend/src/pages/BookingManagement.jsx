@@ -6,26 +6,29 @@ import { ArrowLeft, Calendar, Clock, MapPin, User, Phone, CheckCircle, XCircle }
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import Card from '../components/ui/Card';
+import ReviewForm from '../components/ReviewForm';
+import { getApiErrorMessage, getId } from '../utils/apiError';
 
 const BookingManagement = () => {
     const { id } = useParams();
     const navigate = useNavigate();
     const [booking, setBooking] = useState(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [loadError, setLoadError] = useState(null);
 
     useEffect(() => {
         loadData();
     }, [id]);
 
     const loadData = async () => {
+        setIsLoading(true);
+        setLoadError(null);
         try {
             const res = await RideService.getBookingById(id);
             setBooking(res.data);
         } catch (error) {
             console.error("Booking Load Error:", error);
-            const msg = error.response?.data?.message || error.response?.data || error.message;
-            toast.error(`Failed to load booking: ${msg}`);
-            // navigate('/dashboard'); // Disable redirect to see the error
+            setLoadError(getApiErrorMessage(error, 'Failed to load booking.'));
         } finally {
             setIsLoading(false);
         }
@@ -38,14 +41,46 @@ const BookingManagement = () => {
             toast.success("Booking Cancelled Successfully");
             loadData();
         } catch (error) {
-            toast.error("Failed to cancel booking");
+            toast.error(getApiErrorMessage(error, "Failed to cancel booking"));
         }
     };
 
     if (isLoading) return <div className="p-10 text-center">Loading...</div>;
-    if (!booking) return null;
+
+    if (!booking) {
+        return (
+            <div className="max-w-3xl mx-auto p-4">
+                <Card className="text-center p-10 border-red-100">
+                    <XCircle className="w-10 h-10 text-red-400 mx-auto mb-4" />
+                    <h2 className="text-lg font-bold text-gray-900 mb-2">Booking not found</h2>
+                    <p className="text-gray-500 mb-6">{loadError || 'This booking does not exist or is no longer available.'}</p>
+                    <div className="flex justify-center gap-3">
+                        <Button variant="outline" onClick={() => navigate('/bookings')}>Back to My Bookings</Button>
+                        <Button onClick={loadData}>Retry</Button>
+                    </div>
+                </Card>
+            </div>
+        );
+    }
 
     const { ride, passenger } = booking;
+    const canCancel = booking.status !== 'CANCELLED'
+        && ride
+        && ['OPEN', 'FULL'].includes(ride.status)
+        && new Date(ride.departureTime) > new Date();
+
+    if (!ride) {
+        return (
+            <div className="max-w-3xl mx-auto p-4">
+                <Card className="text-center p-10 border-red-100">
+                    <XCircle className="w-10 h-10 text-red-400 mx-auto mb-4" />
+                    <h2 className="text-lg font-bold text-gray-900 mb-2">Ride details unavailable</h2>
+                    <p className="text-gray-500 mb-6">The ride for this booking could not be loaded.</p>
+                    <Button variant="outline" onClick={() => navigate('/bookings')}>Back to My Bookings</Button>
+                </Card>
+            </div>
+        );
+    }
 
     return (
         <div className="max-w-3xl mx-auto p-4 space-y-6">
@@ -56,7 +91,7 @@ const BookingManagement = () => {
                 </button>
                 <div>
                     <h1 className="text-2xl font-bold text-gray-900">Booking Details</h1>
-                    <p className="text-gray-500">ID: #{booking.id.slice(-6)}</p>
+                    <p className="text-gray-500">ID: #{String(getId(booking)).slice(-6)}</p>
                 </div>
             </div>
 
@@ -124,10 +159,10 @@ const BookingManagement = () => {
                             <p className="text-sm text-gray-400 font-bold uppercase mb-1">Passenger</p>
                             <div className="flex items-center gap-3">
                                 <div className="w-10 h-10 rounded-full bg-primary-100 flex items-center justify-center text-primary-600 font-bold">
-                                    {passenger.fullName.charAt(0)}
+                                    {passenger?.fullName?.charAt(0) || 'P'}
                                 </div>
                                 <div>
-                                    <p className="font-bold">{passenger.fullName}</p>
+                                    <p className="font-bold">{passenger?.fullName || 'Passenger'}</p>
                                     <p className="text-sm text-gray-500">{booking.seatsBooked} Seat(s)</p>
                                 </div>
                             </div>
@@ -137,14 +172,14 @@ const BookingManagement = () => {
                             <p className="text-sm text-gray-400 font-bold uppercase mb-2">Driver</p>
                             <div className="flex items-center gap-3 mb-2">
                                 <div className="w-8 h-8 rounded-full bg-gray-200 flex items-center justify-center text-gray-600 font-bold">
-                                    {ride.driver?.fullName.charAt(0)}
+                                    {ride.driver?.fullName?.charAt(0) || 'D'}
                                 </div>
                                 <span className="font-medium">{ride.driver?.fullName}</span>
                             </div>
                             {/* In real app, add Call/Chat buttons here */}
                         </div>
 
-                        {booking.status !== 'CANCELLED' && ride.status === 'OPEN' && (
+                        {canCancel && (
                             <Button
                                 variant="outline"
                                 className="w-full border-red-200 text-red-600 hover:bg-red-50 hover:border-red-300"
@@ -159,8 +194,11 @@ const BookingManagement = () => {
                             </div>
                         )}
                         {ride.status === 'COMPLETED' && booking.status !== 'CANCELLED' && (
-                            <div className="text-center text-green-600 font-bold p-2 bg-green-50 rounded-lg">
-                                Ride Completed
+                            <div className="space-y-3">
+                                <div className="text-center text-green-600 font-bold p-2 bg-green-50 rounded-lg">
+                                    Ride Completed
+                                </div>
+                                <ReviewForm bookingId={getId(booking)} />
                             </div>
                         )}
                     </div>

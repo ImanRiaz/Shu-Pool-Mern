@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import AuthService from '../services/auth.service';
+import RideService from '../services/ride.service';
+import { isDriverRole } from '../utils/roles';
 import {
     LayoutDashboard,
     Search,
@@ -10,7 +12,8 @@ import {
     Menu,
     X,
     Car,
-    History
+    History,
+    Bell
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -21,6 +24,32 @@ const Sidebar = () => {
     const navigate = useNavigate();
     const location = useLocation();
     const [isOpen, setIsOpen] = useState(false); // Mobile toggle
+    const [unreadCount, setUnreadCount] = useState(0);
+
+    const fetchUnreadCount = useCallback(async () => {
+        if (!AuthService.getCurrentUser()) return;
+        try {
+            const res = await RideService.getNotifications(1, 1);
+            const data = res.data || {};
+            if (typeof data.unreadCount === 'number') {
+                setUnreadCount(data.unreadCount);
+            } else if (Array.isArray(data.notifications)) {
+                setUnreadCount(data.notifications.filter((n) => !n.isRead).length);
+            }
+        } catch (error) {
+            // Badge is best-effort; ignore failures (e.g. backend down).
+        }
+    }, []);
+
+    // Fetch on mount, poll every 30s, and refresh on route change.
+    useEffect(() => {
+        fetchUnreadCount();
+    }, [fetchUnreadCount, location.pathname]);
+
+    useEffect(() => {
+        const interval = setInterval(fetchUnreadCount, 30000);
+        return () => clearInterval(interval);
+    }, [fetchUnreadCount]);
 
     const handleLogout = () => {
         AuthService.logout();
@@ -35,13 +64,14 @@ const Sidebar = () => {
         { path: '/bookings', label: 'My Bookings', icon: History },
         { path: '/offer-ride', label: 'Offer a Ride', icon: PlusCircle, role: 'driver' }, // Only show if role matches? logic below
         { path: '/my-rides', label: 'My Rides', icon: Car, role: 'driver' }, // Driver only
+        { path: '/notifications', label: 'Notifications', icon: Bell, badge: unreadCount },
         { path: '/profile', label: 'Profile', icon: User },
     ];
 
     // Filter menu items based on role (simple check)
     const filteredItems = menuItems.filter(item => {
         if (item.role === 'driver') {
-            return user?.roles?.some(r => ['ROLE_DRIVER', 'driver', 'DRIVER'].includes(r));
+            return isDriverRole(user?.roles);
         }
         return true;
     });
@@ -73,7 +103,7 @@ const Sidebar = () => {
                                 <Car className="text-white w-6 h-6" />
                             </div>
                             <span className="text-2xl font-bold bg-gradient-to-r from-primary-700 to-primary-500 bg-clip-text text-transparent">
-                                K-POOL
+                                SHU-Pool
                             </span>
                         </Link>
                     </div>
@@ -101,7 +131,12 @@ const Sidebar = () => {
                                         >
                                             <Icon size={20} className={active ? 'text-primary-600' : 'text-gray-400 group-hover:text-gray-600'} />
                                             <span className="font-medium">{item.label}</span>
-                                            {active && <motion.div layoutId="active-pill" className="ml-auto w-1.5 h-1.5 rounded-full bg-primary-600" />}
+                                            {item.badge > 0 && (
+                                                <span className="ml-auto inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-xs font-bold">
+                                                    {item.badge > 99 ? '99+' : item.badge}
+                                                </span>
+                                            )}
+                                            {active && !(item.badge > 0) && <motion.div layoutId="active-pill" className="ml-auto w-1.5 h-1.5 rounded-full bg-primary-600" />}
                                         </Link>
                                     );
                                 })}
