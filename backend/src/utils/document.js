@@ -4,6 +4,7 @@ function getReferenceId(reference) {
   if (!reference) return null;
   if (typeof reference === 'string') return reference;
   if (reference instanceof mongoose.Types.ObjectId) return reference.toString();
+  if (reference.oid) return reference.oid.toString();
   if (reference._id) return reference._id.toString();
   if (reference.$id) return reference.$id.toString();
   return null;
