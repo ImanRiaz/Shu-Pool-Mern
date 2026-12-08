@@ -210,8 +210,8 @@ const OfferRide = () => {
                     setFormData(prev => ({ ...prev, origin: address.display_name }));
                 }
                 setIsLoadingLocation(false);
-            }, (error) => {
-                console.error(error);
+            }, () => {
+                // Location is optional (driver can pick on the map) — stay silent.
                 setIsLoadingLocation(false);
             });
         }

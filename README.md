@@ -1,174 +1,97 @@
 # SHU-Pool
 
-SHU-Pool is a full-stack carpooling platform for drivers and passengers. It provides JWT-based authentication, role-based access, ride creation and discovery, bookings, ride management, profiles, and a responsive React interface.
+SHU-Pool is a full-stack carpooling platform for Salim Habib University students. Drivers offer rides (including recurring weekly rides); passengers search with filters, book seats, get notified, and rate each other after completed trips. Dashboards show money and CO₂ saved.
 
 ## Tech Stack
 
-### Frontend
-
-- React 18
-- Vite 5
-- React Router 6
-- TanStack React Query
-- Axios
-- Tailwind CSS 3
-- Framer Motion
-- React Leaflet and Leaflet
-- React Toastify
-- Lucide React
-
-### Backend
-
-- Node.js
-- Express.js
-- Mongoose
-- jsonwebtoken
-- bcryptjs
-- express-validator
-- dotenv
-- CORS
-- Nodemon
-
-### Database
-
-- MongoDB
+- **Frontend:** React 18, Vite 5, React Router 6, TanStack React Query, Axios, Tailwind CSS 3, Framer Motion, React Leaflet, React Toastify, Lucide icons
+- **Backend:** Node.js, Express 4, Mongoose 8, JWT, bcryptjs, express-validator, Nodemailer, CORS, dotenv
+- **Database:** MongoDB (Atlas or local; zero-setup demo via `mongodb-memory-server`)
 
 ## Features
 
-- Passenger and driver registration
-- Email and password login
-- JWT authentication and protected routes
-- Driver profile and vehicle information
-- Ride creation and availability management
-- Ride search and booking
-- Passenger and driver ride dashboards
-- Ride and booking management
-- User profile management
-- Password reset request flow
+- Passenger/driver registration and JWT login (passwords hashed with bcrypt)
+- Real forgot/reset password flow (hashed, expiring token; SMTP email or demo link)
+- Offer rides with map location picker, fare suggestion, and **recurring weekly rides** (pick weekdays + weeks)
+- Ride search with **filters** (route, date, price, seats), **sorting**, and **pagination**; past rides auto-expire
+- Atomic seat booking (no overselling), duplicate-booking and own-ride guards, safe cancellation with seat restore
+- Ride lifecycle: OPEN → IN_PROGRESS → COMPLETED / CANCELLED / EXPIRED
+- **Ratings & reviews** after completed rides (passenger ↔ driver), shown on profiles and ride cards
+- **In-app notifications** (booking created/cancelled, ride started/completed/cancelled, review received) with unread badge
+- **Dashboard stats:** rides taken/offered, passengers carried, money saved vs solo travel, CO₂ saved, earnings, rating
+- Profiles with vehicle details, student ID, department, and received reviews
+- Security: env-only JWT secret (≥32 chars), session invalidation on password reset, no self-assigned ADMIN role, CORS allow-list, auth rate limiting, public-profile privacy
 
-## Prerequisites
+## Quick Start (demo, no MongoDB install)
 
-- Node.js 18 or later
-- npm
-- A reachable MongoDB database
+Backend (terminal 1):
 
-## Getting Started
-
-Run the backend and frontend in separate terminals.
-
-### 1. Configure MongoDB
-
-Set `MONGODB_URI` in the backend terminal to a valid MongoDB connection string:
-
-```powershell
-$env:MONGODB_URI = "mongodb+srv://<username>:<password>@<cluster-host>/shupool?retryWrites=true&w=majority"
-```
-
-For a local MongoDB instance, use a standard URI such as:
-
-```powershell
-$env:MONGODB_URI = "mongodb://localhost:27017/shupool"
-```
-
-For local development without installing MongoDB, copy `.env.example` to `.env` and keep `MONGODB_MEMORY=true`. The backend will run an ephemeral MongoDB instance and clear its data when the process stops.
-
-URL-encode special characters in MongoDB usernames or passwords. Do not commit credentials or production connection strings to the repository.
-
-### 2. Start the Backend
-
-From the repository root:
-
-```powershell
+```bash
 cd backend
 npm install
+cp .env.example .env   # keep MONGODB_MEMORY=true, set a long JWT_SECRET
 npm run dev
 ```
 
-The Express API starts on `http://localhost:8080`.
+Frontend (terminal 2):
 
-### 3. Start the Frontend
-
-Open a second terminal from the repository root:
-
-```powershell
+```bash
 cd frontend
 npm install
 npm run dev
 ```
 
-Vite starts the application on `http://localhost:5173` by default. Vite proxies `/api` requests to `http://localhost:8080`, so both processes must be running.
+Open http://localhost:5173 — register a driver and a passenger to try the full flow. In demo mode the forgot-password page shows a clickable demo reset link.
 
-## Frontend Commands
+## Real MongoDB
 
-Run these commands from `frontend/`:
+Set `MONGODB_URI` in `backend/.env` (and remove/ignore `MONGODB_MEMORY`). For Atlas, allow your server IPs in Network Access (Vercel/serverless needs `0.0.0.0/0`).
 
-```powershell
-npm run dev      # Start the development server
-npm run build    # Create a production build
-npm run preview  # Preview the production build
-npm run lint     # Run ESLint
+## Environment Variables (backend/.env)
+
+| Variable | Purpose |
+| --- | --- |
+| `PORT` | API port (default 8080) |
+| `MONGODB_URI` | MongoDB connection string |
+| `MONGODB_MEMORY` | `true` = ephemeral in-memory Mongo for demo |
+| `MONGODB_DATABASE` | Database name (default `shupool`) |
+| `JWT_SECRET` | **Required**, random ≥32 characters |
+| `JWT_EXPIRATION` | Token lifetime in ms (default 86400000) |
+| `FRONTEND_ORIGIN` | Comma-separated CORS origins |
+| `FRONTEND_URL` | Base URL used in password-reset links |
+| `SMTP_HOST/PORT/USER/PASS/FROM` | Optional email sending for reset links |
+| `EXPOSE_RESET_LINK` | `true` (non-prod only) returns reset link in API response |
+| `SOLO_RATE_PER_KM` | Solo-travel baseline for savings stats (default 55) |
+| `CO2_KG_PER_KM` | CO₂ estimate factor (default 0.12) |
+
+Never commit real secrets. Rotate any secret that was ever committed.
+
+## API Overview
+
+- `POST /api/auth/signup|signin|forgot-password|reset-password`
+- `GET/PUT /api/users/profile`, `GET /api/users/:id` (public profile)
+- `GET /api/rides/search` (filters/sort/pagination), `POST /api/rides/offer` (supports recurring), `GET /api/rides/my-rides`, `PUT /api/rides/:id/status`
+- `POST /api/bookings/book/:rideId?seats=n`, `POST /api/bookings/cancel/:id`, `GET /api/bookings/my-bookings`
+- `POST /api/reviews`, `GET /api/reviews/user/:id`, `GET /api/reviews/booking/:id`
+- `GET /api/notifications`, `PATCH /api/notifications/read-all`, `PATCH /api/notifications/:id/read`
+- `GET /api/stats/me`
+
+## Tests
+
+```bash
+cd backend && npm test   # integration tests (auth reset, filters, booking atomicity, reviews, notifications, stats)
+cd frontend && npm run build
 ```
 
-## Backend Commands
+## Deploy Notes
 
-Run these commands from `backend/`:
-
-```powershell
-npm run dev          # Run with Nodemon
-npm start            # Run without file watching
-npm test             # Run Node tests
-```
-
-## Configuration
-
-The backend reads environment variables from `backend/.env`. A template is available in `backend/.env.example`.
-
-| Setting | Environment variable | Default |
-| --- | --- | --- |
-| MongoDB URI | `MONGODB_URI` | Required |
-| MongoDB database | `MONGODB_DATABASE` | `shupool` |
-| Backend port | `PORT` | `8080` |
-| JWT secret | `JWT_SECRET` | Legacy project key for existing tokens |
-| JWT expiration | `JWT_EXPIRATION` | `86400000` ms |
-
-For production or shared environments, provide secrets through environment variables or a secure secret manager rather than storing credentials directly in source control. The JWT configuration currently uses a project configuration key and should be replaced by a unique secret outside the repository for deployment.
-
-## API Routes
-
-The backend exposes REST endpoints below `/api`, including:
-
-- `/api/auth` - signup, signin, and password reset requests
-- `/api/users` - user profile operations
-- `/api/rides` - ride creation and ride discovery
-- `/api/bookings` - ride booking operations
-
-Frontend API calls use Axios through the Vite proxy during local development.
+- Backend: any Node host (Render/Railway/VPS) with the env vars above; set `FRONTEND_ORIGIN` to your frontend domain.
+- Frontend: Vercel/Netlify static build (`npm run build`, output `dist`); point `/api` to the backend (Vite proxy is dev-only — use a rewrite or `VITE_API_URL`-style base in production hosting config).
+- Database impact of the completion work: additive only (new `reviews`/`notifications` collections, optional fields). Existing data is preserved; no migration needed.
 
 ## Project Structure
 
 ```text
-k-pool/
-|-- backend/
-|   |-- src/
-|   |   |-- config/
-|   |   |-- middleware/
-|   |   |-- models/
-|   |   |-- routes/
-|   |   `-- utils/
-|   |-- .env.example
-|   `-- package.json
-`-- frontend/
-    `-- src/
-        |-- components/
-        |-- pages/
-        `-- services/
+backend/src/{config,middleware,models,routes,utils}
+frontend/src/{components,pages,services,hooks,utils}
 ```
-
-## Usage
-
-1. Start MongoDB and configure `MONGODB_URI`.
-2. Start the Express backend.
-3. Start the Vite frontend.
-4. Open `http://localhost:5173`.
-5. Register a passenger or driver account.
-6. Sign in to access protected ride, profile, and dashboard features.
