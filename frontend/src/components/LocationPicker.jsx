@@ -97,8 +97,8 @@ const LocationPicker = ({ label, onLocationChange, initialPosition }) => {
                     ref={setMapInstance}
                 >
                     <TileLayer
-                        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-                        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, tiles style by <a href="https://www.hotosm.org/">Humanitarian OpenStreetMap Team</a>'
+                        url="https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png"
                     />
                     <MapController
                         onCenterChange={onLocationChange}

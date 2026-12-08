@@ -23,8 +23,8 @@ const RideMap = ({ rides, height = "400px" }) => {
         <div className="w-full h-full bg-gray-100">
             <MapContainer center={defaultCenter} zoom={12} style={{ height: height, width: "100%" }}>
                 <TileLayer
-                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                    url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, tiles style by <a href="https://www.hotosm.org/">Humanitarian OpenStreetMap Team</a>'
+                    url="https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png"
                 />
                 {rides && rides.map((ride, idx) => (
                     // Only show marker if ride has coordinates
