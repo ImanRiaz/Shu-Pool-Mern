@@ -1,11 +1,11 @@
 const jwt = require('jsonwebtoken');
 
-const LEGACY_JWT_SECRET = '5367566B59703373367639792F423F4528482B4D6251655468576D5A71347437';
-
 function signingKey() {
   const configured = process.env.JWT_SECRET;
-  if (configured) return configured;
-  return Buffer.from(LEGACY_JWT_SECRET, 'base64');
+  if (!configured || configured.length < 32) {
+    throw new Error('JWT_SECRET must be set to a random value of at least 32 characters.');
+  }
+  return configured;
 }
 
 function signToken(payload) {
@@ -18,4 +18,4 @@ function verifyToken(token) {
   return jwt.verify(token, signingKey(), { algorithms: ['HS256'] });
 }
 
-module.exports = { signToken, verifyToken };
+module.exports = { signToken, verifyToken, signingKey };
