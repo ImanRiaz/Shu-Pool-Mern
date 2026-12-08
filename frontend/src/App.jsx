@@ -16,6 +16,7 @@ const FindRide = React.lazy(() => import('./pages/FindRide'));
 const OfferRide = React.lazy(() => import('./pages/OfferRide'));
 const RideManagement = React.lazy(() => import('./pages/RideManagement'));
 const MyRides = React.lazy(() => import('./pages/MyRides')); // New Page
+const MyBookings = React.lazy(() => import('./pages/MyBookings'));
 const BookingManagement = React.lazy(() => import('./pages/BookingManagement'));
 
 // Layout Component to handle Sidebar presence
@@ -60,6 +61,7 @@ function App() {
                                     <Route path="/profile" element={<Profile />} />
                                     <Route path="/find-ride" element={<FindRide />} />
                                     <Route path="/offer-ride" element={<OfferRide />} />
+                                    <Route path="/bookings" element={<MyBookings />} />
                                     <Route path="/ride-management/:rideId" element={<ProtectedRoute><RideManagement /></ProtectedRoute>} />
                                     <Route path="/my-rides" element={<ProtectedRoute><MyRides /></ProtectedRoute>} />
                                     <Route path="/booking-management/:id" element={<ProtectedRoute><BookingManagement /></ProtectedRoute>} />

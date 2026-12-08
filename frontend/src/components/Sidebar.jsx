@@ -32,6 +32,7 @@ const Sidebar = () => {
     const menuItems = [
         { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { path: '/find-ride', label: 'Find a Ride', icon: Search },
+        { path: '/bookings', label: 'My Bookings', icon: History },
         { path: '/offer-ride', label: 'Offer a Ride', icon: PlusCircle, role: 'driver' }, // Only show if role matches? logic below
         { path: '/my-rides', label: 'My Rides', icon: Car, role: 'driver' }, // Driver only
         { path: '/profile', label: 'Profile', icon: User },

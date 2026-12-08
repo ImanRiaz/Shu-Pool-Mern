@@ -123,7 +123,7 @@ const Dashboard = () => {
             <motion.div variants={itemVariants}>
                 <div className="flex items-center justify-between mb-6">
                     <h2 className="text-2xl font-bold text-dark-900">My Bookings</h2>
-                    <Link to="/find-ride" className="text-primary-600 font-medium hover:text-primary-700 flex items-center gap-1">
+                    <Link to="/bookings" className="text-primary-600 font-medium hover:text-primary-700 flex items-center gap-1">
                         View all <ChevronRight className="w-4 h-4" />
                     </Link>
                 </div>

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { Search, MapPin, Calendar, Clock, User, Armchair, ChevronRight } from 'lucide-react';
 import RideService from '../services/ride.service';
@@ -10,6 +11,7 @@ import Badge from '../components/ui/Badge';
 import { motion, AnimatePresence } from 'framer-motion';
 
 const FindRide = () => {
+    const navigate = useNavigate();
     const [rides, setRides] = useState([]);
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState({ origin: '', destination: '' });
@@ -47,7 +49,7 @@ const FindRide = () => {
         try {
             await RideService.bookRide(rideId, 1);
             toast.success('Booking Confirmed!');
-            loadRides();
+            navigate('/bookings');
         } catch (error) {
             toast.error(error.response?.data || 'Booking Failed');
         }
@@ -90,11 +92,9 @@ const FindRide = () => {
             </Card>
 
             {/* Map View */}
-            {rides.length > 0 && (
-                <div className="rounded-3xl overflow-hidden shadow-lg border border-white/20">
-                    <RideMap rides={rides} height="350px" />
-                </div>
-            )}
+            <div className="rounded-3xl overflow-hidden shadow-lg border border-white/20">
+                <RideMap rides={rides} height="350px" />
+            </div>
 
             {/* Results */}
             <div className="space-y-4">
@@ -164,7 +164,7 @@ const FindRide = () => {
                                                         <User className="w-4 h-4 text-primary-500" />
                                                         <div className="text-sm">
                                                             <div className="font-medium text-dark-900">Driver</div>
-                                                            <div className="truncate max-w-[100px]">{ride.driver?.fullName.split(' ')[0]}</div>
+                                                            <div className="truncate max-w-[100px]">{ride.driver?.fullName?.split(' ')[0] || 'Driver'}</div>
                                                         </div>
                                                     </div>
                                                     <div className="flex items-center gap-2 text-dark-600">

@@ -56,7 +56,12 @@ const Register = () => {
             toast.success('Registration successful! Please login.');
             navigate('/login');
         } catch (error) {
-            toast.error('Registration failed. Email might be taken.');
+            const responseMessage = error.response?.data?.message;
+            toast.error(
+                typeof responseMessage === 'string'
+                    ? responseMessage
+                    : 'Registration failed. Please check your details and try again.'
+            );
         } finally {
             setIsLoading(false);
         }
